@@ -1,0 +1,406 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Strict single-owner admin gate (gurudevmobilestore@gmail.com with verified Google email)
+    function isOwnerAdmin() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'gurudevmobilestore@gmail.com';
+    }
+
+    function isAdmin() {
+      return isOwnerAdmin();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidSafeImageUrl(url) {
+      return url is string
+        && url.size() >= 5
+        && url.size() <= 300000
+        && !url.matches('.*\\.\\..*')
+        && (
+          url.matches('^https://[^\\s"\'<>]+$')
+          || url.matches('^/(src/)?assets/[a-zA-Z0-9_./\\-]+$')
+          || url.matches('^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'email', 'phoneNumber', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
+        && data.phoneNumber is string && data.phoneNumber.size() <= 20
+        && data.role is string && data.role in ['customer', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBanner(data, bannerId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subtitle', 'description', 'ctaLabel', 'brandTag',
+          'targetBrand', 'imageUrl', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'title', 'subtitle', 'description', 'ctaLabel', 'brandTag',
+          'targetBrand', 'imageUrl', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == bannerId
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
+        && data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 120
+        && data.description is string && data.description.size() <= 240
+        && data.ctaLabel is string && data.ctaLabel.size() >= 2 && data.ctaLabel.size() <= 30
+        && data.brandTag is string && data.brandTag.size() <= 40
+        && data.targetBrand is string && data.targetBrand.size() <= 40
+        && isValidSafeImageUrl(data.imageUrl)
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhoneBrand(data, brandId) {
+      return data.keys().hasAll([
+          'id', 'name', 'mark', 'accentColor', 'colors', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'mark', 'accentColor', 'colors', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == brandId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 50
+        && data.mark is string && data.mark.size() >= 1 && data.mark.size() <= 24
+        && data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 20
+        && data.accentColor.matches('^#[0-9a-fA-F]{3,8}$')
+        && data.colors is string && data.colors.size() >= 1 && data.colors.size() <= 160
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 999
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSpecs(specs) {
+      return specs is map
+        && specs.keys().hasAll(['display', 'processor', 'ramStorage', 'camera', 'battery', 'os', 'color'])
+        && specs.keys().hasOnly([
+          'display', 'processor', 'ramStorage', 'camera', 'frontCamera',
+          'battery', 'network', 'os', 'color', 'fingerprintSensor',
+          'waterDustResistance', 'otherFeatures'
+        ])
+        && specs.display is string && specs.display.size() >= 1 && specs.display.size() <= 120
+        && specs.processor is string && specs.processor.size() >= 1 && specs.processor.size() <= 120
+        && specs.ramStorage is string && specs.ramStorage.size() >= 1 && specs.ramStorage.size() <= 120
+        && specs.camera is string && specs.camera.size() >= 1 && specs.camera.size() <= 160
+        && (!('frontCamera' in specs) || (specs.frontCamera is string && specs.frontCamera.size() <= 120))
+        && specs.battery is string && specs.battery.size() >= 1 && specs.battery.size() <= 120
+        && (!('network' in specs) || (specs.network is string && specs.network.size() <= 120))
+        && specs.os is string && specs.os.size() >= 1 && specs.os.size() <= 80
+        && specs.color is string && specs.color.size() >= 1 && specs.color.size() <= 80
+        && (!('fingerprintSensor' in specs) || (specs.fingerprintSensor is string && specs.fingerprintSensor.size() <= 120))
+        && (!('waterDustResistance' in specs) || (specs.waterDustResistance is string && specs.waterDustResistance.size() <= 120))
+        && (!('otherFeatures' in specs) || (specs.otherFeatures is string && specs.otherFeatures.size() <= 200));
+    }
+
+    function isValidPhone(data, phoneId) {
+      return data.keys().hasAll(['id', 'name', 'brand', 'price', 'imageUrl', 'status', 'published', 'featured', 'specs', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'brand', 'price', 'imageUrl', 'status', 'published', 'featured', 'specs', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.id == phoneId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.brand is string && data.brand.size() >= 2 && data.brand.size() <= 50
+        && data.price is number && data.price >= 1000 && data.price <= 10000000
+        && isValidSafeImageUrl(data.imageUrl)
+        && data.status is string && data.status in ['Available', 'Out of Stock']
+        && data.published is bool
+        && data.featured is bool
+        && isValidSpecs(data.specs)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, bookingId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'phoneId', 'phoneName', 'phonePrice', 'phoneImageUrl',
+          'customerName', 'mobileNumber', 'bookingDate', 'bookingTime', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'phoneId', 'phoneName', 'phonePrice', 'phoneImageUrl',
+          'phoneBrand', 'phoneRamStorage', 'phoneColor',
+          'customerName', 'mobileNumber', 'bookingDate', 'bookingTime', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == bookingId
+        && isValidId(data.userId)
+        && isValidId(data.phoneId)
+        && data.phoneName is string && data.phoneName.size() >= 2 && data.phoneName.size() <= 100
+        && data.phonePrice is number && data.phonePrice >= 1000 && data.phonePrice <= 10000000
+        && isValidSafeImageUrl(data.phoneImageUrl)
+        && (!('phoneBrand' in data) || (data.phoneBrand is string && data.phoneBrand.size() <= 50))
+        && (!('phoneRamStorage' in data) || (data.phoneRamStorage is string && data.phoneRamStorage.size() <= 120))
+        && (!('phoneColor' in data) || (data.phoneColor is string && data.phoneColor.size() <= 80))
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 80
+        && data.mobileNumber is string && data.mobileNumber.size() >= 7 && data.mobileNumber.size() <= 18
+        && data.mobileNumber.matches('^[0-9+\\-\\s]{7,18}$')
+        && data.bookingDate is string && data.bookingDate.size() == 10 && data.bookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.bookingTime is string && data.bookingTime.size() >= 3 && data.bookingTime.size() <= 20
+        && data.status is string && data.status in ['Pending', 'Confirm Booking', 'Out of Stock', 'Rejected', 'Cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Connection Probe
+    // -------------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Store Metadata (Immutable One-Time Booking Reset Cutoff Marker)
+    // -------------------------------------------------------------------------
+    match /store_meta/{docId} {
+      allow get: if isVerifiedUser() && docId == 'booking_cutoff_v1';
+      allow list, update, delete: if false;
+
+      allow create: if isVerifiedUser()
+        && docId == 'booking_cutoff_v1'
+        && incoming().keys().hasAll(['id', 'cutoffAt'])
+        && incoming().keys().hasOnly(['id', 'cutoffAt'])
+        && incoming().id == 'booking_cutoff_v1'
+        && incoming().cutoffAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users Collection (Strict PII Isolation & Verified Access)
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerifiedUser() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin()
+        && (
+          existing().role == 'customer'
+          || existing().email == 'rkgemar437@gmail.com'
+        );
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && isOwner(userId)
+        && (!(request.auth.token.email is string) || incoming().email.lower() == request.auth.token.email.lower())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().role == 'admin')
+          || (!isAdmin() && incoming().role == 'customer')
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (!isAdmin()
+            && isOwner(userId)
+            && incoming().role == 'customer'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'role', 'updatedAt']))
+          || (isAdmin()
+            && isOwner(userId)
+            && incoming().role == 'admin'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'role', 'updatedAt']))
+          || (isAdmin()
+            && !isOwner(userId)
+            && incoming().role == 'customer'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phoneNumber', 'role', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Collection (Locked: Single Owner gurudevmobilestore@gmail.com Only)
+    // -------------------------------------------------------------------------
+    match /admins/{userId} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Banners Collection (Homepage Slider, Owner-Managed)
+    // -------------------------------------------------------------------------
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(bannerId)
+        && isAdmin()
+        && isValidBanner(incoming(), bannerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(bannerId)
+        && isAdmin()
+        && isValidBanner(incoming(), bannerId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subtitle', 'description', 'ctaLabel', 'brandTag',
+          'targetBrand', 'imageUrl', 'active', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(bannerId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Phones Catalog Collection
+    // -------------------------------------------------------------------------
+    match /phones/{phoneId} {
+      allow get: if isValidId(phoneId) && (existing().published == true || isAdmin());
+      allow list: if existing().published == true || isAdmin();
+
+      allow create: if isValidId(phoneId)
+        && isAdmin()
+        && isValidPhone(incoming(), phoneId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(phoneId)
+        && isAdmin()
+        && isValidPhone(incoming(), phoneId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'brand', 'price', 'imageUrl', 'status', 'published', 'featured', 'specs', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(phoneId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Phone Brands Directory Collection (Owner-Managed Brands & Colors)
+    // -------------------------------------------------------------------------
+    match /phone_brands/{brandId} {
+      allow get: if isValidId(brandId) && (existing().active == true || isAdmin());
+      allow list: if existing().active == true || isAdmin();
+
+      allow create: if isValidId(brandId)
+        && isAdmin()
+        && isValidPhoneBrand(incoming(), brandId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(brandId)
+        && isAdmin()
+        && isValidPhoneBrand(incoming(), brandId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'mark', 'accentColor', 'colors', 'active', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(brandId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Bookings Collection (Verified Customer-Scoped & Owner-Managed)
+    // -------------------------------------------------------------------------
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidBooking(incoming(), bookingId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (exists(/databases/$(database)/documents/phones/$(incoming().phoneId))
+            && get(/databases/$(database)/documents/phones/$(incoming().phoneId)).data.published == true
+            && get(/databases/$(database)/documents/phones/$(incoming().phoneId)).data.status == 'Available'
+            && incoming().phoneName == get(/databases/$(database)/documents/phones/$(incoming().phoneId)).data.name
+            && incoming().phonePrice == get(/databases/$(database)/documents/phones/$(incoming().phoneId)).data.price)
+          || (!exists(/databases/$(database)/documents/phones/$(incoming().phoneId))
+            && (
+              (incoming().phoneId == 'iphone-16-pro'
+                && incoming().phoneName == 'iPhone 16 Pro'
+                && incoming().phonePrice == 119900)
+              || (incoming().phoneId == 'samsung-galaxy-s24'
+                && incoming().phoneName == 'Samsung Galaxy S24'
+                && incoming().phonePrice == 99999)
+              || (incoming().phoneId == 'google-pixel-9'
+                && incoming().phoneName == 'Google Pixel 9'
+                && incoming().phonePrice == 79999)
+            ))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(bookingId)
+        && isValidBooking(incoming(), bookingId)
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().phoneId == existing().phoneId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Store Owner confirms booking, marks out of stock, or updates booking status
+          (isAdmin()
+            && incoming().status in ['Pending', 'Confirm Booking', 'Out of Stock', 'Cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ||
+          // Action 2: Verified Customer cancels own active (Pending or Confirm Booking) booking
+          (existing().userId == request.auth.uid
+            && (existing().status == 'Pending' || existing().status == 'Confirm Booking' || existing().status == 'Accepted')
+            && incoming().status == 'Cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+  }
+}

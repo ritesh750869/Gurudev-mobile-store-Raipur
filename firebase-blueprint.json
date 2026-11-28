@@ -1,0 +1,422 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated customer or store owner profile with contact details.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Customer full name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Customer mobile number",
+          "minLength": 0,
+          "maxLength": 20
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer", "admin"],
+          "description": "User authorization role"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of account creation"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last profile update"
+        }
+      },
+      "required": ["uid", "fullName", "email", "phoneNumber", "role", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit owner/admin grant document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "grantedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Homepage hero slider banner managed by the store owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "ctaLabel": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30
+        },
+        "brandTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "targetBrand": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300000
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "subtitle",
+        "description",
+        "ctaLabel",
+        "brandTag",
+        "targetBrand",
+        "imageUrl",
+        "active",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PhoneBrand": {
+      "title": "PhoneBrand",
+      "description": "Phone brand directory entry with display color and available model colors managed by the store owner.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "mark": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "accentColor": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
+        },
+        "colors": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "mark", "accentColor", "colors", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "Phone": {
+      "title": "Phone",
+      "description": "Mobile phone catalog item with pricing, availability, publication state, and technical specifications.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 50
+        },
+        "price": {
+          "type": "number",
+          "description": "Store price in INR"
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Available", "Out of Stock"]
+        },
+        "published": {
+          "type": "boolean"
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "specs": {
+          "type": "object",
+          "description": "Full device hardware and software specifications",
+          "properties": {
+            "display": { "type": "string", "maxLength": 120 },
+            "processor": { "type": "string", "maxLength": 120 },
+            "ramStorage": { "type": "string", "maxLength": 120 },
+            "camera": { "type": "string", "maxLength": 160 },
+            "frontCamera": { "type": "string", "maxLength": 120 },
+            "battery": { "type": "string", "maxLength": 120 },
+            "network": { "type": "string", "maxLength": 120 },
+            "os": { "type": "string", "maxLength": 80 },
+            "color": { "type": "string", "maxLength": 80 },
+            "fingerprintSensor": { "type": "string", "maxLength": 120 },
+            "waterDustResistance": { "type": "string", "maxLength": 120 },
+            "otherFeatures": { "type": "string", "maxLength": 200 }
+          },
+          "required": ["display", "processor", "ramStorage", "camera", "battery", "os", "color"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "brand", "price", "imageUrl", "status", "published", "featured", "specs", "createdAt", "updatedAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Customer mobile phone reservation without online payment.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "phoneName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "phonePrice": {
+          "type": "number"
+        },
+        "phoneImageUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 300000
+        },
+        "phoneBrand": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 50
+        },
+        "phoneRamStorage": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "phoneColor": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "mobileNumber": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 18,
+          "pattern": "^[0-9+\\-\\s]{7,18}$"
+        },
+        "bookingDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bookingTime": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Confirm Booking", "Out of Stock", "Rejected", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "phoneId",
+        "phoneName",
+        "phonePrice",
+        "phoneImageUrl",
+        "customerName",
+        "mobileNumber",
+        "bookingDate",
+        "bookingTime",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StoreMeta": {
+      "title": "StoreMeta",
+      "description": "Immutable store system metadata such as the one-time legacy booking cutoff timestamp.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cutoffAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "cutoffAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing PII; strictly readable/writable by owner or admin."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Locked collection; admin access is strictly restricted to the verified owner account gurudevmobilestore@gmail.com."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Homepage hero slider banners; active banners publicly readable, all CRUD operations restricted to verified store owner."
+    },
+    "/phones/{phoneId}": {
+      "schema": { "$ref": "#/entities/Phone" },
+      "description": "Mobile phone catalog items; published items publicly readable, all operations writable only by verified store owner."
+    },
+    "/phone_brands/{brandId}": {
+      "schema": { "$ref": "#/entities/PhoneBrand" },
+      "description": "Phone brands and their colors shown in All Brands and Manage Phone Names; active brands publicly readable, CRUD restricted to verified store owner."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Phone reservations created by verified authenticated customers and managed in real time by verified store owner."
+    },
+    "/store_meta/{docId}": {
+      "schema": { "$ref": "#/entities/StoreMeta" },
+      "description": "Immutable one-time store metadata markers (such as the legacy booking cutoff timestamp)."
+    }
+  }
+}
