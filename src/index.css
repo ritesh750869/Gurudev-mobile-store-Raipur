@@ -29,3 +29,25 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body.gurudev-printing {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.gurudev-printing > #root {
+    display: none !important;
+  }
+
+  body.gurudev-printing > #gurudev-print-sheet {
+    display: block !important;
+  }
+}
+

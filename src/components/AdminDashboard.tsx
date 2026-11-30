@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import {
   AlertCircle,
   Calendar,
@@ -15,6 +16,7 @@ import {
   Package,
   Phone as PhoneIcon,
   PlusCircle,
+  Printer,
   Search,
   Smartphone,
   Tag,
@@ -39,6 +41,8 @@ import {
   filterCustomerUsers,
   formatDisplayDate,
   formatINR,
+  formatReadableBookingDate,
+  matchesBookingSearch,
   parseColorList,
   resolveBookingDetails,
   slugifyPhoneId,
@@ -236,6 +240,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [bookingStatusFilter, setBookingStatusFilter] = useState<'All' | BookingStatus>('All');
   const [updatingBookingId, setUpdatingBookingId] = useState<string | null>(null);
   const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
+  const [printBookingId, setPrintBookingId] = useState<string | null>(null);
 
   // Manage Phone Names (Phone Brands & Colors) state
   const [showBrandForm, setShowBrandForm] = useState(false);
@@ -278,22 +283,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     [phones, bookings, customerUsers]
   );
 
+  const isBookingSearchActive = bookingSearch.trim().length > 0;
+
   const filteredBookings = useMemo(() => {
-    const q = bookingSearch.trim().toLowerCase();
+    const q = bookingSearch.trim();
     return bookings.filter((b) => {
       if (bookingStatusFilter !== 'All' && b.status !== bookingStatusFilter) {
         return false;
       }
       if (!q) return true;
       const details = resolveBookingDetails(b, catalogLookupPhones, customerUsers);
-      return (
-        b.customerName.toLowerCase().includes(q) ||
-        b.mobileNumber.toLowerCase().includes(q) ||
-        b.phoneName.toLowerCase().includes(q) ||
-        details.brand.toLowerCase().includes(q) ||
-        details.color.toLowerCase().includes(q) ||
-        details.ramStorage.toLowerCase().includes(q)
-      );
+      return matchesBookingSearch(b, details, q);
     });
   }, [bookings, bookingSearch, bookingStatusFilter, catalogLookupPhones, customerUsers]);
 
@@ -303,6 +303,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     if (!found) return null;
     return resolveBookingDetails(found, catalogLookupPhones, customerUsers);
   }, [selectedBookingId, bookings, catalogLookupPhones, customerUsers]);
+
+  const printBookingDetails = useMemo(() => {
+    if (!printBookingId) return null;
+    const found = bookings.find((b) => b.id === printBookingId);
+    if (!found) return null;
+    return resolveBookingDetails(found, catalogLookupPhones, customerUsers);
+  }, [printBookingId, bookings, catalogLookupPhones, customerUsers]);
+
+  const handlePrintBookingDetails = (bookingId: string) => {
+    flushSync(() => {
+      setPrintBookingId(bookingId);
+    });
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    document.body.classList.add('gurudev-printing');
+    const cleanup = () => {
+      document.body.classList.remove('gurudev-printing');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    window.setTimeout(cleanup, 1500);
+  };
 
   const startAddPhone = () => {
     setEditingPhoneId(null);
@@ -2491,14 +2513,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="relative flex-1 min-w-[220px] max-w-sm">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={bookingSearch}
                     onChange={(e) => setBookingSearch(e.target.value)}
-                    placeholder="Search customer, mobile, brand, phone..."
-                    className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:border-blue-600"
+                    placeholder="Search mobile number, customer, phone..."
+                    aria-label="Search bookings by customer mobile number or name"
+                    className="w-full pl-10 pr-9 py-2 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-600"
                   />
+                  {bookingSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setBookingSearch('')}
+                      aria-label="Clear booking search"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl">
@@ -2533,6 +2566,171 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               {filteredBookings.length === 0 ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
                   No matching bookings found.
+                </div>
+              ) : isBookingSearchActive ? (
+                <div className="space-y-4">
+                  {filteredBookings.map((b) => {
+                    const details = resolveBookingDetails(
+                      b,
+                      catalogLookupPhones,
+                      customerUsers
+                    );
+                    const specs = details.fullSpecs;
+                    const statusPillClasses =
+                      b.status === 'Confirm Booking'
+                        ? 'bg-emerald-500 text-white'
+                        : b.status === 'Out of Stock' || b.status === 'Rejected'
+                        ? 'bg-red-600 text-white'
+                        : b.status === 'Cancelled'
+                        ? 'bg-slate-500 text-white'
+                        : 'bg-amber-500 text-white';
+
+                    return (
+                      <article
+                        key={b.id}
+                        data-testid={`admin-booking-search-card-${b.id}`}
+                        onClick={() => setSelectedBookingId(b.id)}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedBookingId(b.id);
+                          }
+                        }}
+                        className="bg-white rounded-2xl border border-slate-200 hover:border-blue-300 shadow-xs hover:shadow-sm p-5 sm:p-6 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-200/80">
+                          <h2 className="font-display font-bold text-lg sm:text-xl text-[#09205E]">
+                            Gurudev Mobile Store
+                          </h2>
+                          <span className="text-xs font-mono text-slate-400">
+                            #{b.id}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col md:flex-row gap-6 items-start justify-between">
+                          <div className="flex-1 w-full min-w-0">
+                            <dl className="grid grid-cols-[130px_1fr] sm:grid-cols-[155px_1fr] gap-y-2 gap-x-3 text-sm">
+                              <dt className="font-bold text-slate-900">Customer Name:</dt>
+                              <dd className="font-semibold text-slate-900 break-words">
+                                {details.customerName}
+                              </dd>
+
+                              <dt className="font-bold text-slate-900">Customer Mobile:</dt>
+                              <dd className="font-mono font-medium text-slate-900 tabular-nums">
+                                {details.mobileNumber}
+                              </dd>
+
+                              <dt className="font-bold text-slate-900">Phone Model:</dt>
+                              <dd className="font-medium text-slate-900 break-words">
+                                {details.modelName}
+                              </dd>
+
+                              <dt className="font-bold text-slate-900">RAM:</dt>
+                              <dd className="text-slate-800 break-words">{specs.ram}</dd>
+
+                              <dt className="font-bold text-slate-900">Storage:</dt>
+                              <dd className="text-slate-800 break-words">{specs.storage}</dd>
+
+                              <dt className="font-bold text-slate-900">Display:</dt>
+                              <dd className="text-slate-800 break-words">{specs.display}</dd>
+
+                              <dt className="font-bold text-slate-900">Battery:</dt>
+                              <dd className="text-slate-800 break-words">{specs.battery}</dd>
+
+                              <dt className="font-bold text-slate-900">Color:</dt>
+                              <dd className="text-slate-800 break-words">{specs.color}</dd>
+                            </dl>
+
+                            <div className="border-t border-slate-200/80 my-3.5" />
+
+                            <dl className="grid grid-cols-[130px_1fr] sm:grid-cols-[155px_1fr] gap-y-2.5 gap-x-3 text-sm items-center">
+                              <dt className="font-bold text-slate-900">Booking Date:</dt>
+                              <dd className="font-medium text-slate-900 tabular-nums">
+                                {formatReadableBookingDate(b.bookingDate)}
+                                {b.bookingTime ? (
+                                  <span className="text-slate-500 font-normal">
+                                    {' '}
+                                    · {b.bookingTime}
+                                  </span>
+                                ) : null}
+                              </dd>
+
+                              <dt className="font-bold text-slate-900">Booking Status:</dt>
+                              <dd>
+                                <span
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shadow-xs ${statusPillClasses}`}
+                                >
+                                  {b.status === 'Confirm Booking' && (
+                                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  {b.status === 'Pending' && (
+                                    <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  {(b.status === 'Out of Stock' || b.status === 'Rejected') && (
+                                    <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                  )}
+                                  {b.status}
+                                </span>
+                              </dd>
+                            </dl>
+
+                            <div
+                              className="mt-5 flex flex-wrap items-center gap-3"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handlePrintBookingDetails(b.id)}
+                                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-colors"
+                              >
+                                <Printer className="w-4 h-4" aria-hidden="true" />
+                                Print Details
+                              </button>
+
+                              {b.status === 'Pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === b.id}
+                                    onClick={() =>
+                                      handleBookingDecision(b.id, 'Confirm Booking')
+                                    }
+                                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-50 transition-colors"
+                                  >
+                                    <Check className="w-4 h-4" aria-hidden="true" />
+                                    Confirm Booking
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={updatingBookingId === b.id}
+                                    onClick={() =>
+                                      handleBookingDecision(b.id, 'Out of Stock')
+                                    }
+                                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold disabled:opacity-50 transition-colors"
+                                  >
+                                    <AlertCircle className="w-4 h-4" aria-hidden="true" />
+                                    Out of Stock
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="w-full md:w-52 lg:w-56 shrink-0 flex items-center justify-center">
+                            <PhoneStudioImage
+                              src={details.imageUrl}
+                              alt={details.phoneName}
+                              containerClassName="w-48 h-56 sm:w-52 sm:h-60 rounded-2xl bg-slate-50/70 border border-slate-200/80 p-3"
+                              iconSizeClass="w-12 h-12"
+                              showFallbackTitle={false}
+                            />
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="space-y-5">
@@ -3109,13 +3307,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             {/* Footer Action Buttons */}
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/80 flex flex-wrap items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setSelectedBookingId(null)}
-                className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
-              >
-                Close
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedBookingId(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handlePrintBookingDetails(selectedBookingDetails.booking.id)
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-xs"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  Print Details
+                </button>
+              </div>
 
               {selectedBookingDetails.booking.status !== 'Cancelled' && (
                 <div className="flex flex-wrap items-center gap-2">
@@ -3154,6 +3364,157 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Printable A4 Professional Booking Slip Portal */}
+      {printBookingDetails &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div id="gurudev-print-sheet" className="hidden bg-white text-slate-900 p-6">
+            <div className="max-w-3xl mx-auto border border-slate-300 rounded-2xl p-6 bg-white">
+              {/* Store Letterhead */}
+              <div className="flex items-center justify-between gap-4 pb-4 border-b-2 border-[#09205E]">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-full overflow-hidden border border-slate-200 bg-white shrink-0 flex items-center justify-center">
+                    <img
+                      src="/assets/aistudio/Picsart_26-11-30_06-05-58-505_08902bc3.png"
+                      alt="Gurudev Mobile Store Logo"
+                      className="w-full h-full object-cover object-center scale-[1.46]"
+                    />
+                  </div>
+                  <div>
+                    <h1 className="font-display font-extrabold text-2xl text-[#09205E] leading-tight">
+                      Gurudev Mobile Store
+                    </h1>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Official Booking Confirmation &amp; Specification Slip · Helpline: +91 79877 86097
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Booking ID
+                  </p>
+                  <p className="font-mono text-xs font-bold text-slate-900">
+                    #{printBookingDetails.booking.id}
+                  </p>
+                </div>
+              </div>
+
+              {/* Body: Details on Left + Phone Image on Right */}
+              <div className="mt-6 flex items-start justify-between gap-6">
+                <div className="flex-1 min-w-0">
+                  <dl className="grid grid-cols-[150px_1fr] gap-y-2.5 gap-x-3 text-sm">
+                    <dt className="font-bold text-slate-900">Customer Name:</dt>
+                    <dd className="font-semibold text-slate-900">
+                      {printBookingDetails.customerName}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Customer Mobile:</dt>
+                    <dd className="font-mono font-semibold text-slate-900 tabular-nums">
+                      {printBookingDetails.mobileNumber}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Phone Model:</dt>
+                    <dd className="font-semibold text-slate-900">
+                      {printBookingDetails.modelName}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Brand:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.brand}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Store Price:</dt>
+                    <dd className="font-mono font-bold text-blue-700 tabular-nums">
+                      {formatINR(printBookingDetails.price)}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">RAM:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.ram}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Storage:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.storage}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Display:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.display}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Battery:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.battery}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Color:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.color}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Processor:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.processor}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Camera:</dt>
+                    <dd className="text-slate-800">
+                      {printBookingDetails.fullSpecs.rearCamera}
+                    </dd>
+                  </dl>
+
+                  <div className="border-t border-slate-200 my-4" />
+
+                  <dl className="grid grid-cols-[150px_1fr] gap-y-2.5 gap-x-3 text-sm items-center">
+                    <dt className="font-bold text-slate-900">Booking Date:</dt>
+                    <dd className="font-medium text-slate-900 tabular-nums">
+                      {formatReadableBookingDate(printBookingDetails.bookingDate)}
+                      {printBookingDetails.bookingTime
+                        ? ` · ${printBookingDetails.bookingTime}`
+                        : ''}
+                    </dd>
+
+                    <dt className="font-bold text-slate-900">Booking Status:</dt>
+                    <dd>
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
+                          printBookingDetails.booking.status === 'Confirm Booking'
+                            ? 'bg-emerald-500 text-white'
+                            : printBookingDetails.booking.status === 'Out of Stock' ||
+                              printBookingDetails.booking.status === 'Rejected'
+                            ? 'bg-red-600 text-white'
+                            : printBookingDetails.booking.status === 'Cancelled'
+                            ? 'bg-slate-500 text-white'
+                            : 'bg-amber-500 text-white'
+                        }`}
+                      >
+                        {printBookingDetails.booking.status}
+                      </span>
+                    </dd>
+                  </dl>
+                </div>
+
+                <div className="w-52 shrink-0">
+                  <PhoneStudioImage
+                    src={printBookingDetails.imageUrl}
+                    alt={printBookingDetails.phoneName}
+                    containerClassName="w-52 h-60 rounded-2xl bg-slate-50 border border-slate-200 p-3"
+                    iconSizeClass="w-12 h-12"
+                    showFallbackTitle={false}
+                  />
+                </div>
+              </div>
+
+              <div className="mt-6 pt-3 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
+                <span>In-Store Pickup Reservation · Pay directly at Gurudev Mobile Store</span>
+                <span>Printed: {new Date().toLocaleDateString('en-IN')}</span>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </section>
   );
 };

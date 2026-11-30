@@ -13,9 +13,11 @@ import {
   formatColorList,
   formatDisplayDate,
   formatINR,
+  formatReadableBookingDate,
   inferBrandFromPhoneName,
   isBookingBeforeCutoff,
   isOwnerEmail,
+  matchesBookingSearch,
   normalizeBookingStatus,
   parseCameraSpecs,
   parseColorList,
@@ -1133,3 +1135,34 @@ test('isBookingBeforeCutoff and filterBookingsByCutoff remove old pre-reset book
     ['bk_new_1']
   );
 });
+
+test('formatReadableBookingDate formats YYYY-MM-DD cleanly for booking slips', () => {
+  assert.equal(formatReadableBookingDate('2026-11-30'), '30 Nov 2026');
+  assert.equal(formatReadableBookingDate('2026-01-05'), '5 Jan 2026');
+  assert.equal(formatReadableBookingDate('invalid-date'), 'invalid-date');
+});
+
+test('matchesBookingSearch matches normalized mobile numbers, customer names, and phone models', () => {
+  const sampleBooking: Booking = {
+    id: 'bk_search_1',
+    userId: 'u_rahul',
+    phoneId: 'iphone-16-pro',
+    phoneName: 'iPhone 16 Pro',
+    phonePrice: 119900,
+    phoneImageUrl: '/src/assets/images/phone_iphone_16_pro_1795585104988.jpg',
+    customerName: 'Rahul Sharma',
+    mobileNumber: '+91 98765 43210',
+    bookingDate: '2026-11-30',
+    bookingTime: '02:00 PM',
+    status: 'Confirm Booking',
+  };
+  const details = resolveBookingDetails(sampleBooking, samplePhones, []);
+
+  assert.equal(matchesBookingSearch(sampleBooking, details, '9876543210'), true);
+  assert.equal(matchesBookingSearch(sampleBooking, details, '98765 43210'), true);
+  assert.equal(matchesBookingSearch(sampleBooking, details, 'Rahul'), true);
+  assert.equal(matchesBookingSearch(sampleBooking, details, 'iPhone 16'), true);
+  assert.equal(matchesBookingSearch(sampleBooking, details, 'Desert Titanium'), true);
+  assert.equal(matchesBookingSearch(sampleBooking, details, '9999999999'), false);
+});
+

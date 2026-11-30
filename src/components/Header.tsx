@@ -81,16 +81,20 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 md:gap-8">
-        {/* Zone 1: Existing Brand Logo & Wordmark */}
+        {/* Zone 1: Store Brand Logo & Wordmark */}
         <button
           type="button"
           onClick={() => handleNav('home')}
           className="flex items-center gap-2.5 text-left whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg py-1"
         >
-          <span className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
-            <Smartphone className="w-5 h-5" aria-hidden="true" />
+          <span className="w-10 h-10 sm:w-11 sm:h-11 rounded-full overflow-hidden bg-white ring-1 ring-slate-200/90 shadow-sm shrink-0 flex items-center justify-center">
+            <img
+              src="/assets/aistudio/Picsart_26-11-30_06-05-58-505_08902bc3.png"
+              alt="Gurudev Mobile Store Logo"
+              className="w-full h-full object-cover object-center scale-[1.46] select-none pointer-events-none"
+            />
           </span>
-          <span className="font-display font-bold text-lg tracking-tight text-slate-900">
+          <span className="font-display font-bold text-base sm:text-lg tracking-tight text-slate-900">
             Gurudev <span className="text-blue-600">Mobile Store</span>
           </span>
         </button>

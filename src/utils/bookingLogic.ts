@@ -85,6 +85,30 @@ export function formatDisplayDate(isoDate: string): string {
   return `${day}-${month}-${year}`;
 }
 
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+export function formatReadableBookingDate(isoDate: string): string {
+  if (!BLUEPRINT_LIMITS.bookingDate.pattern.test(isoDate)) return isoDate;
+  const [year, month, day] = isoDate.split('-');
+  const monthIdx = Number(month) - 1;
+  const monthLabel = SHORT_MONTH_NAMES[monthIdx];
+  if (!monthLabel) return isoDate;
+  return `${Number(day)} ${monthLabel} ${year}`;
+}
+
 export function slugifyPhoneId(name: string): string {
   const base = name
     .toLowerCase()
@@ -887,3 +911,30 @@ export function resolveBookingDetails(
     fullSpecs,
   };
 }
+
+export function matchesBookingSearch(
+  booking: Booking,
+  details: ResolvedBookingDetails,
+  rawQuery: string
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+
+  const qDigits = rawQuery.replace(/\D/g, '');
+  const mobileDigits = booking.mobileNumber.replace(/\D/g, '');
+
+  if (qDigits.length >= 3 && mobileDigits.includes(qDigits)) {
+    return true;
+  }
+
+  return (
+    booking.mobileNumber.toLowerCase().includes(q) ||
+    booking.customerName.toLowerCase().includes(q) ||
+    booking.phoneName.toLowerCase().includes(q) ||
+    booking.id.toLowerCase().includes(q) ||
+    details.brand.toLowerCase().includes(q) ||
+    details.color.toLowerCase().includes(q) ||
+    details.ramStorage.toLowerCase().includes(q)
+  );
+}
+
